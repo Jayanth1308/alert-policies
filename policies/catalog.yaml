@@ -1,0 +1,9 @@
+services:
+  - name: edge-api
+    error_ratio: 0.05
+    latency_p95_seconds: 0.3
+    for: 10m
+  - name: worker
+    error_ratio: 0.02
+    latency_p95_seconds: 1.0
+    for: 15m
