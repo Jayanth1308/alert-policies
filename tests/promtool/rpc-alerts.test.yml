@@ -1,0 +1,97 @@
+# Rule unit tests, run with:  promtool test rules tests/promtool/rpc-alerts.test.yml
+# They check the behaviour the catalog promises, against the generated rules.
+rule_files:
+  - ../../generated/rpc-alerts.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  # The same 10-block lag is an incident on Ethereum (~2 min stale) and nothing on Arbitrum (~2.5 s).
+  - name: per-chain head lag thresholds
+    interval: 1m
+    input_series:
+      - series: 'rpc_head_lag_blocks{chain="ethereum",endpoint="eth-rpc-b"}'
+        values: '10x10'
+      - series: 'rpc_head_lag_blocks{chain="arbitrum",endpoint="arb-rpc-b"}'
+        values: '10x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: RPCHeadLag
+        exp_alerts:
+          - exp_labels: { severity: ticket, chain: ethereum, endpoint: eth-rpc-b }
+            exp_annotations:
+              summary: "ethereum: eth-rpc-b is 10 blocks behind the best endpoint"
+              description: "More than 3 blocks (~36s) behind the highest head seen for ethereum. Clients reading from it get stale state."
+              runbook_url: "https://github.com/Jayanth1308/alert-policies/blob/main/runbooks/rpc-head-lag.md"
+
+  # One endpoint down out of three: a ticket, not a page.
+  - name: single endpoint down opens a ticket only
+    interval: 1m
+    input_series:
+      - series: 'rpc_probe_success{chain="ethereum",endpoint="eth-rpc-a"}'
+        values: '1x10'
+      - series: 'rpc_probe_success{chain="ethereum",endpoint="eth-rpc-b"}'
+        values: '1x10'
+      - series: 'rpc_probe_success{chain="ethereum",endpoint="eth-rpc-c"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RPCChainCapacityLow
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: RPCEndpointDown
+        exp_alerts:
+          - exp_labels: { severity: ticket, chain: ethereum, endpoint: eth-rpc-c }
+            exp_annotations:
+              summary: "ethereum: eth-rpc-c is failing probes"
+              description: "The JSON-RPC probe has failed for this endpoint. The load balancer should already be routing around it."
+              runbook_url: "https://github.com/Jayanth1308/alert-policies/blob/main/runbooks/rpc-endpoint-down.md"
+
+  # Two of three down: below the healthy floor, so the chain pages.
+  - name: chain below healthy floor pages
+    interval: 1m
+    input_series:
+      - series: 'rpc_probe_success{chain="ethereum",endpoint="eth-rpc-a"}'
+        values: '1x10'
+      - series: 'rpc_probe_success{chain="ethereum",endpoint="eth-rpc-b"}'
+        values: '0x10'
+      - series: 'rpc_probe_success{chain="ethereum",endpoint="eth-rpc-c"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RPCChainCapacityLow
+        exp_alerts:
+          - exp_labels: { severity: page, chain: ethereum }
+            exp_annotations:
+              summary: "ethereum: fewer than 2 healthy RPC endpoints"
+              description: "Healthy endpoints for this chain are below the floor the load balancer needs. Users are seeing errors or timeouts."
+              runbook_url: "https://github.com/Jayanth1308/alert-policies/blob/main/runbooks/rpc-chain-capacity-low.md"
+
+  # Every endpoint gone (or the prober stopped reporting healthy ones): still pages.
+  - name: no healthy endpoints at all pages
+    interval: 1m
+    input_series:
+      - series: 'rpc_probe_success{chain="arbitrum",endpoint="arb-rpc-a"}'
+        values: '0x10'
+      - series: 'rpc_probe_success{chain="arbitrum",endpoint="arb-rpc-b"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RPCChainCapacityLow
+        exp_alerts:
+          - exp_labels: { severity: page, chain: arbitrum }
+            exp_annotations:
+              summary: "arbitrum: fewer than 2 healthy RPC endpoints"
+              description: "Healthy endpoints for this chain are below the floor the load balancer needs. Users are seeing errors or timeouts."
+              runbook_url: "https://github.com/Jayanth1308/alert-policies/blob/main/runbooks/rpc-chain-capacity-low.md"
+
+  # A short blip shorter than the `for` window does not alert.
+  - name: brief failure does not alert
+    interval: 1m
+    input_series:
+      - series: 'rpc_probe_success{chain="ethereum",endpoint="eth-rpc-a"}'
+        values: '1 0 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: RPCEndpointDown
+        exp_alerts: []

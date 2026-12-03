@@ -1,0 +1,49 @@
+# Routing and inhibition for RPC alerts.
+#
+# Noise is cut in three places:
+#   1. Severity: only chain capacity pages. Single-endpoint problems open tickets,
+#      because the load balancer is already routing around them.
+#   2. Grouping: one notification per chain and alert, not one per endpoint.
+#   3. Inhibition: a down endpoint does not also raise latency, lag, error-ratio,
+#      peer, and syncing alerts, and a chain-level page swallows its endpoint tickets.
+
+route:
+  receiver: ticket
+  group_by: [alertname, chain]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="page"]
+      receiver: pager
+      group_wait: 10s
+      repeat_interval: 1h
+    - matchers: [severity="ticket"]
+      receiver: ticket
+      repeat_interval: 12h
+
+inhibit_rules:
+  # A dead endpoint explains its own symptoms.
+  - source_matchers: [alertname="RPCEndpointDown"]
+    target_matchers:
+      - alertname=~"RPCHeadLag|RPCHighLatency|RPCHighErrorRatio|RPCLowPeers|RPCNodeSyncing"
+    equal: [chain, endpoint]
+  # A syncing node is expected to lag.
+  - source_matchers: [alertname="RPCNodeSyncing"]
+    target_matchers: [alertname="RPCHeadLag"]
+    equal: [chain, endpoint]
+  # When the chain itself is paging, endpoint tickets are noise for the person on call.
+  - source_matchers: [alertname="RPCChainCapacityLow"]
+    target_matchers: [severity="ticket"]
+    equal: [chain]
+
+receivers:
+  # Replace the webhooks with PagerDuty / Opsgenie and your ticket system.
+  - name: pager
+    webhook_configs:
+      - url: http://alert-sink:5001/pager
+        send_resolved: true
+  - name: ticket
+    webhook_configs:
+      - url: http://alert-sink:5001/ticket
+        send_resolved: true

@@ -1,0 +1,38 @@
+# Alert policy catalog for multi-chain RPC endpoints.
+#
+# Every threshold is per chain. The same "3 blocks behind" means ~36 s on Ethereum
+# and under 1 s on Arbitrum, so a shared number either pages all night on one chain
+# or never fires on the other.
+#
+# Severity model:
+#   page   - users are affected now: the chain is below its healthy-endpoint floor.
+#   ticket - one endpoint is unhealthy behind the load balancer; fix it in hours, not minutes.
+#
+# Regenerate rules after editing:  python -m rpc_alerts.compile catalog/chains.yaml -o generated/rpc-alerts.rules.yml
+
+defaults:
+  probe_window: 5m
+  endpoint_down_for: 2m
+  latency_for: 10m
+  error_ratio_for: 10m
+  peers_for: 15m
+  syncing_for: 10m
+
+chains:
+  - name: ethereum
+    block_time_seconds: 12
+    max_head_lag_blocks: 3        # ~36 s behind the best endpoint
+    head_lag_for: 5m
+    latency_p95_seconds: 0.5
+    max_error_ratio: 0.02
+    min_peers: 10
+    min_healthy_endpoints: 2      # below this the chain pages
+
+  - name: arbitrum
+    block_time_seconds: 0.25
+    max_head_lag_blocks: 120      # ~30 s behind the best endpoint
+    head_lag_for: 5m
+    latency_p95_seconds: 0.4
+    max_error_ratio: 0.02
+    min_peers: 0                  # sequencer-fed nodes report few or no peers; do not alert on it
+    min_healthy_endpoints: 2

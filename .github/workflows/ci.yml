@@ -2,16 +2,52 @@ name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  test:
+  python:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Test
-        working-directory: policies
-        run: python -m unittest test_compile.py
+          cache: pip
+      - run: pip install -r requirements.txt ruff
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Generated rules match the catalog
+        run: python -m rpc_alerts.compile catalog/chains.yaml -o generated/rpc-alerts.rules.yml --check
+      - name: Unit tests (catalog, compiler, prober against mock nodes)
+        run: python -m unittest discover -s tests -t . -v
+
+  prometheus:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check rules and Prometheus config
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w --entrypoint promtool prom/prometheus:v3.5.0 check rules generated/rpc-alerts.rules.yml
+          docker run --rm -v "$PWD:/w" -w /w --entrypoint promtool prom/prometheus:v3.5.0 check config --syntax-only deploy/prometheus/prometheus.yml
+      - name: Rule unit tests
+        run: docker run --rm -v "$PWD:/w" -w /w --entrypoint promtool prom/prometheus:v3.5.0 test rules tests/promtool/rpc-alerts.test.yml
+      - name: Check Alertmanager routing and inhibition
+        run: docker run --rm -v "$PWD:/w" -w /w --entrypoint amtool prom/alertmanager:v0.28.1 check-config deploy/alertmanager/alertmanager.yml
+      - name: Route a page and a ticket
+        run: |
+          route() { docker run --rm -v "$PWD:/w" -w /w --entrypoint amtool prom/alertmanager:v0.28.1 config routes test --config.file=deploy/alertmanager/alertmanager.yml "$@"; }
+          test "$(route severity=page alertname=RPCChainCapacityLow chain=ethereum)" = "pager"
+          test "$(route severity=ticket alertname=RPCHeadLag chain=ethereum)" = "ticket"
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose build

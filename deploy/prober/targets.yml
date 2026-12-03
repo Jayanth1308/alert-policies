@@ -1,0 +1,10 @@
+# Endpoints the prober checks, grouped by chain. `name` becomes the `endpoint` label.
+# The local demo points at mock nodes; swap in your own RPC URLs to probe real endpoints.
+chains:
+  ethereum:
+    - { name: eth-rpc-a, url: "http://eth-rpc-a:8545" }
+    - { name: eth-rpc-b, url: "http://eth-rpc-b:8545" }
+    - { name: eth-rpc-c, url: "http://eth-rpc-c:8545" }
+  arbitrum:
+    - { name: arb-rpc-a, url: "http://arb-rpc-a:8545" }
+    - { name: arb-rpc-b, url: "http://arb-rpc-b:8545" }
