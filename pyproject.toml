@@ -1,0 +1,13 @@
+[project]
+name = "alert-policies"
+version = "0.2.0"
+description = "Per-chain alert policies, a JSON-RPC prober, and Alertmanager routing for blockchain RPC fleets."
+requires-python = ">=3.11"
+dependencies = ["PyYAML>=6"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
