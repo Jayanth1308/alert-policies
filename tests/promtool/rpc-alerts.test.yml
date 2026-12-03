@@ -28,6 +28,11 @@ tests:
   - name: single endpoint down opens a ticket only
     interval: 1m
     input_series:
+      # Arbitrum is healthy, so only Ethereum's capacity is in question.
+      - series: 'rpc_probe_success{chain="arbitrum",endpoint="arb-rpc-a"}'
+        values: '1x10'
+      - series: 'rpc_probe_success{chain="arbitrum",endpoint="arb-rpc-b"}'
+        values: '1x10'
       - series: 'rpc_probe_success{chain="ethereum",endpoint="eth-rpc-a"}'
         values: '1x10'
       - series: 'rpc_probe_success{chain="ethereum",endpoint="eth-rpc-b"}'
@@ -51,6 +56,11 @@ tests:
   - name: chain below healthy floor pages
     interval: 1m
     input_series:
+      # Arbitrum is healthy, so only Ethereum's capacity is in question.
+      - series: 'rpc_probe_success{chain="arbitrum",endpoint="arb-rpc-a"}'
+        values: '1x10'
+      - series: 'rpc_probe_success{chain="arbitrum",endpoint="arb-rpc-b"}'
+        values: '1x10'
       - series: 'rpc_probe_success{chain="ethereum",endpoint="eth-rpc-a"}'
         values: '1x10'
       - series: 'rpc_probe_success{chain="ethereum",endpoint="eth-rpc-b"}'
@@ -71,6 +81,11 @@ tests:
   - name: no healthy endpoints at all pages
     interval: 1m
     input_series:
+      # Ethereum is healthy, so only Arbitrum's capacity is in question.
+      - series: 'rpc_probe_success{chain="ethereum",endpoint="eth-rpc-a"}'
+        values: '1x10'
+      - series: 'rpc_probe_success{chain="ethereum",endpoint="eth-rpc-b"}'
+        values: '1x10'
       - series: 'rpc_probe_success{chain="arbitrum",endpoint="arb-rpc-a"}'
         values: '0x10'
       - series: 'rpc_probe_success{chain="arbitrum",endpoint="arb-rpc-b"}'
